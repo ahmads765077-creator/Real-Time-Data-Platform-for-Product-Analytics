@@ -1,0 +1,325 @@
+version: '3.8'
+
+services:
+  minio:
+    image: minio/minio:latest
+    platform: linux/arm64
+    ports:
+      - "9000:9000"      # API
+      - "9001:9001"      # Console
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin123
+    volumes:
+      - minio-data:/data
+    command: server /data --console-address ":9001"
+    networks:
+      - data-platform
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # MinIO Client
+  minio-init:
+    image: minio/mc:latest
+    platform: linux/arm64
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set myminio http://minio:9000 minioadmin minioadmin123;
+      mc mb myminio/raw || true;
+      mc mb myminio/clean || true;
+      mc mb myminio/curated || true;
+      mc mb myminio/analytics || true;
+      mc mb myminio/events || true;
+      mc policy set download myminio/analytics;
+      echo 'MinIO buckets initialized';
+      "
+    networks:
+      - data-platform
+
+  # Zookeeper for Kafka
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    platform: linux/arm64
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    volumes:
+      - zookeeper-data:/var/lib/zookeeper/data
+      - zookeeper-logs:/var/lib/zookeeper/log
+    networks:
+      - data-platform
+
+  # Kafka Broker
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    platform: linux/arm64
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+      - "9093:9093"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_LOG_SEGMENT_BYTES: 1073741824
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    networks:
+      - data-platform
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  # Redis
+  redis:
+    image: redis:7-alpine
+    platform: linux/arm64
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - data-platform
+    command: redis-server --appendonly yes
+
+  # PostgreSQL
+  postgres:
+    image: postgres:15-alpine
+    platform: linux/arm64
+    environment:
+      POSTGRES_USER: dataplatform
+      POSTGRES_PASSWORD: dataplatform123
+      POSTGRES_DB: products_db
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    networks:
+      - data-platform
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dataplatform"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Data Lake Manager
+  data-lake-manager:
+    build:
+      context: ./data-lake-manager
+      dockerfile: Dockerfile
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin123
+      MINIO_SECURE: "false"
+    volumes:
+      - ./data:/app/data
+    networks:
+      - data-platform
+    restart: unless-stopped
+
+  # Ingestion Orchestrator
+  ingestion-orchestrator:
+    build:
+      context: ./ingestion-orchestrator
+      dockerfile: Dockerfile
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: dataplatform
+      POSTGRES_PASSWORD: dataplatform123
+      POSTGRES_DB: products_db
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin123
+      MINIO_SECURE: "false"
+    volumes:
+      - ./data:/app/data
+    networks:
+      - data-platform
+    restart: unless-stopped
+
+  # Metadata Service
+  metadata-service:
+    build:
+      context: ./metadata-service
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8001:8001"
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: dataplatform
+      POSTGRES_PASSWORD: dataplatform123
+      POSTGRES_DB: products_db
+    networks:
+      - data-platform
+    restart: unless-stopped
+
+  # Stream Processor
+  stream-processor:
+    build:
+      context: ./stream-processor
+      dockerfile: Dockerfile
+    depends_on:
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: dataplatform
+      POSTGRES_PASSWORD: dataplatform123
+      POSTGRES_DB: products_db
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin123
+      MINIO_SECURE: "false"
+    networks:
+      - data-platform
+    restart: unless-stopped
+
+  # Batch Processor
+  batch-processor:
+    build:
+      context: ./batch-processor
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: dataplatform
+      POSTGRES_PASSWORD: dataplatform123
+      POSTGRES_DB: products_db
+      BATCH_INTERVAL: 300
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin123
+      MINIO_SECURE: "false"
+    volumes:
+      - ./data:/app/data
+    networks:
+      - data-platform
+    restart: unless-stopped
+
+  # API Service
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    depends_on:
+      - postgres
+      - redis
+      - kafka
+      - metadata-service
+    ports:
+      - "8000:8000"
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: dataplatform
+      POSTGRES_PASSWORD: dataplatform123
+      POSTGRES_DB: products_db
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      METADATA_SERVICE_URL: http://metadata-service:8001
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin123
+      MINIO_SECURE: "false"
+    networks:
+      - data-platform
+    restart: unless-stopped
+
+  # Frontend Service
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    depends_on:
+      - api
+      - metadata-service
+    ports:
+      - "8501:8501"
+    environment:
+      API_URL: http://api:8000
+      METADATA_SERVICE_URL: http://metadata-service:8001
+      MINIO_CONSOLE_URL: http://localhost:9001
+    networks:
+      - data-platform
+    restart: unless-stopped
+
+  # Analytics Dashboard Service
+  analytics-dashboard:
+    build:
+      context: ./analytics-dashboard
+      dockerfile: Dockerfile
+    depends_on:
+      - postgres
+    ports:
+      - "8502:8502"
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: dataplatform
+      POSTGRES_PASSWORD: dataplatform123
+      POSTGRES_DB: products_db
+    networks:
+      - data-platform
+    restart: unless-stopped
+
+volumes:
+  minio-data:
+  zookeeper-data:
+  zookeeper-logs:
+  kafka-data:
+  redis-data:
+  postgres-data:
+
+networks:
+  data-platform:
+    driver: bridge

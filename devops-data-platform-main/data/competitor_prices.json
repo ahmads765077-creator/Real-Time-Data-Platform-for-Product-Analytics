@@ -1,0 +1,126 @@
+{
+  "source": "Competitor Price API",
+  "fetched_at": "2025-01-15T10:00:00Z",
+  "products": [
+    {
+      "product_name": "iPhone 15 Pro",
+      "store": "TechMart",
+      "price": 985.00,
+      "category": "Electronics"
+    },
+    {
+      "product_name": "iPhone 15 Pro",
+      "store": "Gadget World",
+      "price": 995.00,
+      "category": "Electronics"
+    },
+    {
+      "product_name": "Samsung Galaxy S24",
+      "store": "TechMart",
+      "price": 865.00,
+      "category": "Electronics"
+    },
+    {
+      "product_name": "Samsung Galaxy S24",
+      "store": "Mobile Hub",
+      "price": 875.00,
+      "category": "Electronics"
+    },
+    {
+      "product_name": "MacBook Pro M3",
+      "store": "Computer Central",
+      "price": 1975.00,
+      "category": "Electronics"
+    },
+    {
+      "product_name": "MacBook Pro M3",
+      "store": "Tech Express",
+      "price": 1985.00,
+      "category": "Electronics"
+    },
+    {
+      "product_name": "AirPods Pro",
+      "store": "Audio Store",
+      "price": 225.00,
+      "category": "Electronics"
+    },
+    {
+      "product_name": "AirPods Pro",
+      "store": "TechMart",
+      "price": 235.00,
+      "category": "Electronics"
+    },
+    {
+      "product_name": "Nike Air Max",
+      "store": "Sports Direct",
+      "price": 138.00,
+      "category": "Footwear"
+    },
+    {
+      "product_name": "Nike Air Max",
+      "store": "Athlete's Choice",
+      "price": 142.00,
+      "category": "Footwear"
+    },
+    {
+      "product_name": "Adidas Ultra Boost",
+      "store": "Sports Direct",
+      "price": 168.00,
+      "category": "Footwear"
+    },
+    {
+      "product_name": "Adidas Ultra Boost",
+      "store": "Run Shop",
+      "price": 172.00,
+      "category": "Footwear"
+    },
+    {
+      "product_name": "Sony WH-1000XM5",
+      "store": "Audio Pro",
+      "price": 365.00,
+      "category": "Electronics"
+    },
+    {
+      "product_name": "Sony WH-1000XM5",
+      "store": "Sound City",
+      "price": 375.00,
+      "category": "Electronics"
+    },
+    {
+      "product_name": "Dyson V15",
+      "store": "Home Plus",
+      "price": 695.00,
+      "category": "Home & Kitchen"
+    },
+    {
+      "product_name": "Dyson V15",
+      "store": "Appliance World",
+      "price": 710.00,
+      "category": "Home & Kitchen"
+    },
+    {
+      "product_name": "PlayStation 5",
+      "store": "Game Zone",
+      "price": 499.00,
+      "category": "Gaming"
+    },
+    {
+      "product_name": "Xbox Series X",
+      "store": "Game Zone",
+      "price": 499.00,
+      "category": "Gaming"
+    },
+    {
+      "product_name": "Nintendo Switch OLED",
+      "store": "Game Central",
+      "price": 345.00,
+      "category": "Gaming"
+    },
+    {
+      "product_name": "KitchenAid Mixer",
+      "store": "Kitchen Pro",
+      "price": 395.00,
+      "category": "Home & Kitchen"
+    }
+  ]
+}

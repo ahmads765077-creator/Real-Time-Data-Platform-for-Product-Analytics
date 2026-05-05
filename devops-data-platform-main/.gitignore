@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.env
+
+# Docker
+*.log
+*.pid
+*.tar
+*.bak
+*.swp
+
+# Virtual environments
+.venv/
+venv/
+
+# OS junk
+.DS_Store
+
+# Data files
+data/*.csv
+!data/.keep
+
+# VS Code / IDE
+.vscode/
+.idea/
